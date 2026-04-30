@@ -3,7 +3,7 @@
 import pandas as pd
 import streamlit as st
 
-from llm_cost_calculator.common.data_loader import prepare_pricing_dataframe, extract_hyperlinks_from_ods
+from llm_cost_calculator.common.data_loader import prepare_pricing_dataframe, extract_hyperlinks
 from llm_cost_calculator.common.utils import (
     get_pricing_policies,
     filter_dataframe,
@@ -71,7 +71,7 @@ def per_request_pricing_page(sheet_name_to_df: dict[str, pd.DataFrame]):
     performance_df = sheet_name_to_df["Performance comparison"].copy()
 
     # Extract hyperlinks from ODS file
-    hyperlinks = extract_hyperlinks_from_ods()
+    hyperlinks = extract_hyperlinks()
 
     # Prepare performance scores and categories
     lmarena_scores, categories = prepare_performance_scores(performance_df)
