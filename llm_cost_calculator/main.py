@@ -32,6 +32,11 @@ def main():
 
     st.title("💰 LLM Cost Calculator")
 
+    st.sidebar.caption(
+        "💡 Internal users: search your team's Confluence for "
+        "**\"LLM Cost Calculator\"** for usage and update instructions."
+    )
+
     # Load data
     sheet_name_to_df = load_spreadsheet()
 

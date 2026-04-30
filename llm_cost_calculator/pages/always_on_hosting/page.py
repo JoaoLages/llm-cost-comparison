@@ -55,7 +55,7 @@ def always_on_hosting_page(sheet_name_to_df: dict[str, pd.DataFrame]):
     st.sidebar.header("Always-on Configuration")
     model_name = st.sidebar.selectbox(
         "Select Model",
-        options=list(model_name_to_rows.keys()),
+        options=sorted(model_name_to_rows.keys(), key=str.lower),
         key="always_on_model"
     )
     input_tokens = st.sidebar.number_input(
