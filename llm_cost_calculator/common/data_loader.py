@@ -32,12 +32,18 @@ _CACHE_TTL_SECONDS = 300
 
 
 def _publish_url() -> str:
-    url = os.environ.get(SHEET_PUBLISH_URL_ENV_VAR)
+    # Streamlit Cloud injects deployment secrets via st.secrets (TOML format);
+    # local dev populates os.environ via python-dotenv from .env. Check both.
+    try:
+        secret = st.secrets.get(SHEET_PUBLISH_URL_ENV_VAR)
+    except (FileNotFoundError, AttributeError):
+        secret = None
+    url = secret or os.environ.get(SHEET_PUBLISH_URL_ENV_VAR)
     if not url:
         raise RuntimeError(
-            f"Environment variable {SHEET_PUBLISH_URL_ENV_VAR} is not set. "
-            "Point it at the Google Sheet's 'Publish to web → XLSX' URL "
-            "(see .env.example)."
+            f"{SHEET_PUBLISH_URL_ENV_VAR} is not set. Point it at the Google "
+            "Sheet's 'Publish to web → XLSX' URL — locally via .env, "
+            "on Streamlit Cloud via 'Manage app → Settings → Secrets'."
         )
     return url
 
