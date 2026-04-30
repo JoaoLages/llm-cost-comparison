@@ -48,6 +48,11 @@ def main():
     else:
         st.error("Invalid page selection.")
 
+    st.sidebar.caption(
+        "💡 Internal users: search your team's Confluence for "
+        "**\"LLM Cost Calculator\"** for usage and update instructions."
+    )
+
 
 if __name__ == "__main__":
     main()
