@@ -32,6 +32,11 @@ def main():
 
     st.title("💰 LLM Cost Calculator")
 
+    st.sidebar.caption(
+        "💡 Internal users: search your team's Confluence for "
+        "**\"LLM Cost Calculator\"** for usage and update instructions."
+    )
+
     # Load data
     sheet_name_to_df = load_spreadsheet()
 
@@ -47,11 +52,6 @@ def main():
         per_request_pricing_page(sheet_name_to_df)
     else:
         st.error("Invalid page selection.")
-
-    st.sidebar.caption(
-        "💡 Internal users: search your team's Confluence for "
-        "**\"LLM Cost Calculator\"** for usage and update instructions."
-    )
 
 
 if __name__ == "__main__":
