@@ -1,109 +1,122 @@
-"""Data loading utilities shared across pages."""
+"""Data loading utilities shared across pages.
 
+The workbook is fetched at runtime from a team-maintained Google Sheet exposed
+via "Publish to web → Entire Document → XLSX". Published changes propagate to
+readers within ~5 minutes (Google's publish-cache TTL), which the Streamlit
+``@st.cache_data`` TTL matches so the app never holds older data than Google
+itself serves.
+
+The publish URL is read from the ``LLM_COSTS_SHEET_PUBLISH_URL`` environment
+variable (set via ``.env`` locally or Streamlit Cloud secrets in production).
+"""
+
+import io
+import os
+from urllib.request import urlopen
+
+import openpyxl
 import pandas as pd
 import streamlit as st
-from odf import opendocument, table, text
+
+SHEET_PUBLISH_URL_ENV_VAR = "LLM_COSTS_SHEET_PUBLISH_URL"
+
+# Tab whose cell hyperlinks should be exposed to the UI as clickable model links.
+HYPERLINK_SHEET_NAME = "Performance comparison"
+
+# Optional column convention: if a sheet has this column, its value is used as
+# the model's URL when no cell-level hyperlink is present (CSV-style edits).
+MODEL_URL_COLUMN = "Model URL"
+MODEL_NAME_COLUMN = "Model"
+
+_CACHE_TTL_SECONDS = 300
 
 
-@st.cache_data(ttl=60)
+def _publish_url() -> str:
+    url = os.environ.get(SHEET_PUBLISH_URL_ENV_VAR)
+    if not url:
+        raise RuntimeError(
+            f"Environment variable {SHEET_PUBLISH_URL_ENV_VAR} is not set. "
+            "Point it at the Google Sheet's 'Publish to web → XLSX' URL "
+            "(see .env.example)."
+        )
+    return url
+
+
+@st.cache_data(ttl=_CACHE_TTL_SECONDS)
+def _fetch_workbook_bytes() -> bytes:
+    with urlopen(_publish_url()) as response:
+        return response.read()
+
+
+@st.cache_data(ttl=_CACHE_TTL_SECONDS)
 def load_spreadsheet() -> dict[str, pd.DataFrame]:
-    """
-    Load all sheets from the ODS spreadsheet.
-
-    Returns:
-        Dictionary mapping sheet names to DataFrames
-    """
+    """Load every tab of the published Google Sheet as DataFrames."""
     return pd.read_excel(
-        "llm_cost_calculator/LLM Costs (September 2025).ods",
+        io.BytesIO(_fetch_workbook_bytes()),
         sheet_name=None,
-        engine="odf"
+        engine="openpyxl",
     )
 
-    # TODO: Use Google Sheets once permissions are configured
-    # sheet_id = "1sB6qmpUIg60kWDVTK6lA5PLXjomzVmwSAj7BZMvXHEw"
-    # credentials, _ = default(scopes=[
-    #     "https://www.googleapis.com/auth/spreadsheets.readonly",
-    #     "https://www.googleapis.com/auth/drive.readonly"
-    # ])
-    # gc = gspread.authorize(credentials)
-    # spreadsheet = gc.open_by_key(sheet_id)
-    # sheet_name_to_df = {}
-    # for worksheet in spreadsheet.worksheets():
-    #     df = pd.DataFrame(worksheet.get_all_records())
-    #     sheet_name_to_df[worksheet.title] = df
-    # return sheet_name_to_df
+
+@st.cache_data(ttl=_CACHE_TTL_SECONDS)
+def extract_hyperlinks(
+    sheet_name: str = HYPERLINK_SHEET_NAME,
+) -> dict[str, dict[str, str]]:
+    """Return ``{"headers": {text: url}, "data": {text: url}}`` for one tab.
+
+    Two sources feed ``data`` (cell-level hyperlinks win on collision):
+    1. XLSX cell hyperlinks (preserved by Google's publish-to-web XLSX export).
+    2. Optional ``Model URL`` column paired with the ``Model`` column — useful
+       when an editor pastes a plain URL instead of using Sheets' Insert Link.
+    """
+    workbook = openpyxl.load_workbook(
+        io.BytesIO(_fetch_workbook_bytes()),
+        data_only=True,
+    )
+    if sheet_name not in workbook.sheetnames:
+        return {"headers": {}, "data": {}}
+
+    sheet = workbook[sheet_name]
+    rows = list(sheet.iter_rows())
+    if not rows:
+        return {"headers": {}, "data": {}}
+
+    header_links: dict[str, str] = {}
+    headers: list[str] = []
+    for cell in rows[0]:
+        header_text = "" if cell.value is None else str(cell.value)
+        headers.append(header_text)
+        if cell.hyperlink and cell.hyperlink.target and header_text:
+            header_links[header_text] = cell.hyperlink.target
+
+    model_col = headers.index(MODEL_NAME_COLUMN) if MODEL_NAME_COLUMN in headers else None
+    url_col = headers.index(MODEL_URL_COLUMN) if MODEL_URL_COLUMN in headers else None
+
+    data_links: dict[str, str] = {}
+    for row in rows[1:]:
+        for cell in row:
+            if cell.value is None or not cell.hyperlink or not cell.hyperlink.target:
+                continue
+            data_links[str(cell.value)] = cell.hyperlink.target
+
+        if model_col is None or url_col is None:
+            continue
+        model_value = row[model_col].value
+        url_value = row[url_col].value
+        if model_value is None or url_value is None:
+            continue
+        data_links.setdefault(str(model_value), str(url_value))
+
+    return {"headers": header_links, "data": data_links}
 
 
 def prepare_pricing_dataframe(
     df: pd.DataFrame,
-    numeric_columns: list[str]
+    numeric_columns: list[str],
 ) -> pd.DataFrame:
-    """
-    Prepare pricing dataframe by converting columns to numeric.
-
-    Args:
-        df: Input dataframe
-        numeric_columns: List of column names to convert to numeric
-
-    Returns:
-        DataFrame with numeric columns converted
-    """
+    """Convert pricing columns to numeric, coercing invalid values to NaN."""
     df = df.copy()
     for col in numeric_columns:
         if col in df.columns:
-            df[col] = pd.to_numeric(df[col], errors='coerce')
+            df[col] = pd.to_numeric(df[col], errors="coerce")
     return df
-
-
-@st.cache_data(ttl=300)
-def extract_hyperlinks_from_ods(
-    file_path: str = "llm_cost_calculator/LLM Costs (September 2025).ods",
-    sheet_name: str = "Performance comparison"
-) -> dict[str, dict[str, str]]:
-    """
-    Extract hyperlinks from an ODS file.
-
-    Args:
-        file_path: Path to the ODS file
-        sheet_name: Name of the sheet to extract links from
-
-    Returns:
-        Dictionary with two keys:
-        - 'headers': dict mapping column names to their hyperlink URLs
-        - 'data': dict mapping cell values to their hyperlink URLs
-    """
-    doc = opendocument.load(file_path)
-
-    # Find the specified sheet
-    for sheet in doc.spreadsheet.getElementsByType(table.Table):
-        if sheet.getAttribute('name') == sheet_name:
-            rows = sheet.getElementsByType(table.TableRow)
-
-            header_links = {}
-            data_links = {}
-
-            if len(rows) > 0:
-                # Extract header links
-                header_row = rows[0]
-                header_cells = header_row.getElementsByType(table.TableCell)
-
-                for cell in header_cells:
-                    cell_text = ''.join([str(p) for p in cell.getElementsByType(text.P)])
-                    links = cell.getElementsByType(text.A)
-                    if links and cell_text:
-                        link_url = links[0].getAttribute('href')
-                        header_links[cell_text] = link_url
-
-                # Extract data links
-                for row in rows[1:]:
-                    cells = row.getElementsByType(table.TableCell)
-                    for cell in cells:
-                        cell_text = ''.join([str(p) for p in cell.getElementsByType(text.P)])
-                        links = cell.getElementsByType(text.A)
-                        if links and cell_text:
-                            link_url = links[0].getAttribute('href')
-                            data_links[cell_text] = link_url
-
-            return {'headers': header_links, 'data': data_links}
-
-    return {'headers': {}, 'data': {}}

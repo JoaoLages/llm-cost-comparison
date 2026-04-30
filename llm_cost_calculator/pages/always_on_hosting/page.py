@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from llm_cost_calculator.common.vram_calculator import calculate_min_vram
-from llm_cost_calculator.common.data_loader import prepare_pricing_dataframe, extract_hyperlinks_from_ods
+from llm_cost_calculator.common.data_loader import prepare_pricing_dataframe, extract_hyperlinks
 from llm_cost_calculator.common.utils import (
     get_pricing_policies,
     filter_dataframe,
@@ -43,7 +43,7 @@ def always_on_hosting_page(sheet_name_to_df: dict[str, pd.DataFrame]):
     }
 
     # Extract hyperlinks from ODS file
-    hyperlinks = extract_hyperlinks_from_ods()
+    hyperlinks = extract_hyperlinks()
 
     # Load performance data for categories
     performance_df = sheet_name_to_df.get("Performance comparison")
