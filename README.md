@@ -1,5 +1,7 @@
 # LLM Cost Calculator
 
+**Live app:** [llm-cost-comparison.streamlit.app](https://llm-cost-comparison.streamlit.app/)
+
 A Streamlit app that compares the cost of running LLMs across paid APIs (Anthropic, OpenAI, Google, ...) and self-hosted open-source deployments on cloud GPUs.
 
 ## Where the data lives
