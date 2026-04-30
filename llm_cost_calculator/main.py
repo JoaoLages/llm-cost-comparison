@@ -33,8 +33,9 @@ def main():
     st.title("💰 LLM Cost Calculator")
 
     st.sidebar.caption(
-        "💡 Internal users: search your team's Confluence for "
-        "**\"LLM Cost Calculator\"** for usage and update instructions."
+        "💡 Internal CA users: search Confluence for "
+        "**\"LLM Cost Calculator\"** — usage docs and how to add new "
+        "models or GPU instances."
     )
 
     # Load data
